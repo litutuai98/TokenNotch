@@ -1,5 +1,7 @@
 # TokenNotch
 
+简体中文 | [English](README.en.md)
+
 贴在 macOS 屏幕边缘的 AI 额度与余额监控工具。展开圆环即可查看剩余额度、重置时间、余额和已支持来源的 Token 用量。
 
 **系统要求：macOS 13 或更新版本，Apple Silicon（M 系列芯片）。** 当前安装包仅包含 arm64，已在开发者的 Apple Silicon Mac 上验证。Intel Mac 尚未构建或测试，不能使用此安装包；其他机型和系统版本尚未逐一验证。 本项目使用 Swift 和 SwiftUI 构建，当前版本为 0.1.0。

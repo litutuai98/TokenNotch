@@ -39,6 +39,6 @@ Enabled sources refresh at startup and every 60 seconds by default. Settings all
 
 ## Build and contribute
 
-Requires macOS 13+ and Swift 5.10 developer tools. Run `swift build -c release`, then `./scripts/build_app.sh`. Run `swift run TokenNotchTestRunner` for tests. Intel builds are not currently provided.
+Requires macOS 13+ and Swift 5.10 developer tools. Run `swift build -c release`, then `bash scripts/build_app.sh`. Run `swift run TokenNotchTestRunner` for tests. Intel builds are not currently provided.
 
 Please share bugs and ideas in [Issues](../../issues); remove API keys and private data from reports. See [CONTRIBUTING.md](CONTRIBUTING.md). Licensed under [MIT](LICENSE); third-party notices are in [ThirdPartyNotices.txt](ThirdPartyNotices.txt).

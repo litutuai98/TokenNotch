@@ -6,6 +6,23 @@ A macOS screen-edge monitor for AI subscription quotas, API balances, and local 
 
 **Requires macOS 13 or later and Apple Silicon (M-series).** The current package is arm64 only and has been verified on the developer’s Apple Silicon Mac. Intel Macs have not been built or tested and cannot run this package. Other models and macOS versions have not been individually verified.
 
+## Screenshots
+
+<img src="assets/today-hours.png" alt="Hourly usage demo" width="320"> <img src="assets/week-days.png" alt="Seven-day usage demo" width="320">
+
+Rendered from the current version with demo data; no real account or balance is shown.
+
+## Why TokenNotch
+
+- Native macOS experience, built with Swift and SwiftUI, with screen-edge docking and customizable rings.
+- A compact overview of supported quotas, balances and available local Token history.
+- Local-first session statistics for Codex and Claude Code; Antigravity uses the signed-in `agy` tool.
+- Small package: the tested ZIP is about 1.44 MiB. Runtime usage depends on configuration.
+
+## Resource usage
+
+On a MacBook Air (Apple M3, 24 GB unified memory), macOS 26.7.3, six background `ps` samples taken five seconds apart after around 34 minutes showed **79.2–91.0 MiB RSS** and **0.0–0.4% instantaneous CPU**. Panel and refresh state were not confirmed. These are not peaks, averages or guarantees. RSS differs from Activity Monitor memory and excludes some shared GPU memory. No reliable per-app GPU memory measurement was available. The tested ZIP is about **1.44 MiB** and the extracted app uses about **5.7 MiB** of disk space; sizes vary by version.
+
 ## Installation
 
 Download `TokenNotch-macos.zip` from [Releases](../../releases), unzip it and move TokenNotch.app to Applications. The app is ad-hoc signed and not notarized by Apple. Verify the download source and follow [Apple’s instructions](https://support.apple.com/en-us/102445) if macOS blocks the first launch.

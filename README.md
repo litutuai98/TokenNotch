@@ -65,7 +65,7 @@ Apple Silicon 使用统一内存，本次未取得可靠的应用级独立显存
 
 ```bash
 swift build -c release
-./scripts/build_app.sh
+bash scripts/build_app.sh
 open dist/TokenNotch.app
 ```
 

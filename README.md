@@ -6,6 +6,19 @@
 
 **系统要求：macOS 13 或更新版本，Apple Silicon（M 系列芯片）。** 当前安装包仅包含 arm64，已在开发者的 Apple Silicon Mac 上验证。Intel Mac 尚未构建或测试，不能使用此安装包；其他机型和系统版本尚未逐一验证。 本项目使用 Swift 和 SwiftUI 构建，当前版本为 0.1.0。
 
+## 界面展示
+
+<img src="assets/today-hours.png" alt="今日逐小时用量演示" width="320"> <img src="assets/week-days.png" alt="近七天用量演示" width="320">
+
+截图由当前版本使用演示数据渲染，不包含真实账号或余额。
+
+## 为什么选择 TokenNotch
+
+- **原生 macOS 体验**：使用 Swift 与 SwiftUI 开发，支持贴边收起、圆环概览和个性化外观。
+- **信息集中**：一个面板查看受支持来源的额度、余额，以及有本地记录的 Token 用量。
+- **本机优先**：Codex、Claude Code 的会话统计来自本机日志；Antigravity 使用已登录的 `agy` 查询。
+- **包体小巧**：本次构建的安装 ZIP 约 1.44 MiB。实际运行占用请参考下面的采样。
+
 ## 资源占用参考
 
 本机后台采样：MacBook Air（Apple M3、24 GB 统一内存）、macOS 26.7.3；运行约 34 分钟后每 5 秒采样一次，共 6 次。`ps` 显示驻留内存（RSS）约 **79.2–91.0 MiB**，CPU 瞬时读数为 **0.0–0.4%**。采样时未确认面板展开和刷新状态；结果不是峰值、平均值或性能保证。RSS 不等于活动监视器的内存占用，也不包含全部 GPU 共享内存。

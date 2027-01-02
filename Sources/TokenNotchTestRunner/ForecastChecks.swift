@@ -205,20 +205,31 @@ func testQuotaForecasts() throws {
     let records = object?.values.first?["samples"] as? [[String: Any]]
     try expect((72...73).contains(records?.count ?? 0), "Hourly history size must be bounded")
 
-    // 固定匀速线模式：按剩余时间比例画白线并区分预留/透支，且与 AppSettings 持久化兼容。
+    // 固定整格阶梯模式：周按每天 1/7（第 1 天 6/7=85.7%，第 2 天 5/7=71.4%，第 3 天 4/7=57.1%），5h 按每小时 1/5。
     let steadyStore = QuotaForecastStore()
+    // 第 2 天（剩 5d 21h，countNow=6）→ 白线直接跳到 5/7 (71.4%)，当前 54% → 透支 17.4%
     let overdraftSnap = snapshot(0, codex, week: quota(54, 5 * day + 21 * hour))
     let overdraftLine = steadyStore.forecasts(for: overdraftSnap, now: epoch, mode: .steadyPace).line(for: .weekly)
-    try expectNear(overdraftLine?.targetRemainingFraction ?? -1, (5 * day + 21 * hour) / (7 * day))
+    try expectNear(overdraftLine?.targetRemainingFraction ?? -1, 5.0 / 7.0)
     try expectEqual(overdraftLine?.isWarning, true)
-    try expect(overdraftLine?.text(.zhHans).contains("29.9% 透支") == true, "54% left vs 83.9% time left = 29.9% overdraft")
-    try expect(overdraftLine?.text(.en).contains("29.9% overdraft") == true, "English overdraft label")
+    try expect(overdraftLine?.text(.zhHans).contains("第 2/7 天") == true && overdraftLine?.text(.zhHans).contains("透支 17.4%") == true,
+               "Day 2 target is 5/7 (71.4%), 54% left = 17.4% overdraft")
+    try expect(overdraftLine?.text(.en).contains("Day 2/7") == true && overdraftLine?.text(.en).contains("17.4% overdraft") == true,
+               "English Day 2 overdraft label")
 
+    // 第 3 天（剩 4d 20h，countNow=5）→ 白线直接跳到 4/7 (57.1%)，当前 87% → 预留 29.9%
     let bufferSnap = snapshot(0, codex, week: quota(87, 4 * day + 20 * hour))
     let bufferLine = steadyStore.forecasts(for: bufferSnap, now: epoch, mode: .steadyPace).line(for: .weekly)
-    try expectNear(bufferLine?.targetRemainingFraction ?? -1, (4 * day + 20 * hour) / (7 * day))
+    try expectNear(bufferLine?.targetRemainingFraction ?? -1, 4.0 / 7.0)
     try expectEqual(bufferLine?.isWarning, false)
-    try expect(bufferLine?.text(.zhHans).contains("18.0% 预留") == true, "87% left vs 69.0% time left = 18.0% buffer")
+    try expect(bufferLine?.text(.zhHans).contains("第 3/7 天") == true && bufferLine?.text(.zhHans).contains("预留 29.9%") == true,
+               "Day 3 target is 4/7 (57.1%), 87% left = 29.9% buffer")
+
+    // 5 小时额度第 2 小时（剩 3h 30m，countNow=4）→ 白线在 3/5 (60%)
+    let fiveStepSnap = snapshot(0, codex, five: quota(75, 3 * hour + 1800))
+    let fiveStepLine = steadyStore.forecasts(for: fiveStepSnap, now: epoch, mode: .steadyPace).line(for: .fiveHour)
+    try expectNear(fiveStepLine?.targetRemainingFraction ?? -1, 0.6)
+    try expectEqual(fiveStepLine?.isWarning, false)
 
     try expectEqual(AppSettings().forecastMode, .steadyPace)
     let legacyDecoded = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
@@ -269,9 +280,9 @@ func testQuotaForecasts() throws {
     let fiveMonitor = QuotaAlertMonitor()
     let fiveOK = makeSteadySnap(95, resetOffset: 6 * day, fiveRem: 90, fiveResetOffset: 3 * hour, at: epoch)
     try expectEqual(fiveMonitor.evaluate(snapshot: fiveOK, appearance: appearance, enablePrediction: true, now: epoch), nil)
-    let fiveCross = makeSteadySnap(95, resetOffset: 6 * day - 60, fiveRem: 40, fiveResetOffset: 3 * hour - 60, at: epoch.addingTimeInterval(60))
+    let fiveCross = makeSteadySnap(95, resetOffset: 6 * day - 60, fiveRem: 30, fiveResetOffset: 3 * hour - 60, at: epoch.addingTimeInterval(60))
     try expectEqual(fiveMonitor.evaluate(snapshot: fiveCross, appearance: appearance, enablePrediction: true, now: epoch.addingTimeInterval(60))?.reason, "5h-overpace")
-    let fiveMore = makeSteadySnap(95, resetOffset: 6 * day - 120, fiveRem: 25, fiveResetOffset: 3 * hour - 120, at: epoch.addingTimeInterval(120))
+    let fiveMore = makeSteadySnap(95, resetOffset: 6 * day - 120, fiveRem: 20, fiveResetOffset: 3 * hour - 120, at: epoch.addingTimeInterval(120))
     try expectEqual(fiveMonitor.evaluate(snapshot: fiveMore, appearance: appearance, enablePrediction: true, now: epoch.addingTimeInterval(120)), nil)
     // 新 5h 周期（+6h）重新正常后再超额 → 可再次触发
     let newCycleTime = epoch.addingTimeInterval(6 * hour)

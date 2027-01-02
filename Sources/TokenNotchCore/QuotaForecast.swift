@@ -118,51 +118,61 @@ public struct ForecastLine: Equatable, Sendable {
                     target: plan.targetRemainingFraction, isWarning: exceededPlan)
     }
 
-    /// 固定匀速线模式：按整周期时间剩余比例与额度剩余比例直接对比，输出「预留 / 透支」与匀速白线位置。
-    fileprivate static func steadyPace(_ period: ForecastPeriod, remaining: Double, reset: Date, now: Date) -> Self {
-        let duration: TimeInterval
-        let rateZH: String
-        let rateEN: String
+    /// 固定整格阶梯模式：周按每天 1/7（第 1 天 6/7、第 2 天 5/7…）、5h 按每小时 1/5、月按每天 1/30，
+    /// 白线固定画在本段（今天/本小时）结束时的累计剩余位置，并对比当前余量输出「预留 / 透支」。
+    fileprivate static func steadyPace(_ period: ForecastPeriod, remaining: Double, remainingSteps: Int, end: Date) -> Self {
+        let totalSteps: Int
+        let stepNameZH: String
+        let stepNameEN: String
+        let fractionLabel: String
         switch period {
         case .fiveHour:
-            duration = 5 * 3600
-            rateZH = "每小时 20%"
-            rateEN = "20%/h"
+            totalSteps = 5
+            stepNameZH = "小时"
+            stepNameEN = "Hour"
+            fractionLabel = "1/5"
         case .weekly:
-            duration = 7 * 86_400
-            rateZH = "每天 14.3%（1/7）"
-            rateEN = "14.3%/day (1/7)"
+            totalSteps = 7
+            stepNameZH = "天"
+            stepNameEN = "Day"
+            fractionLabel = "1/7"
         case .monthly:
-            duration = 30 * 86_400
-            rateZH = "每天 3.3%（1/30）"
-            rateEN = "3.3%/day (1/30)"
+            totalSteps = max(30, remainingSteps)
+            stepNameZH = "天"
+            stepNameEN = "Day"
+            fractionLabel = "1/\(totalSteps)"
         case .balance:
-            duration = 7 * 86_400
-            rateZH = "匀速"
-            rateEN = "steady"
+            totalSteps = 7
+            stepNameZH = "天"
+            stepNameEN = "Day"
+            fractionLabel = "1/7"
         }
-        let clampedRemaining = min(max(reset.timeIntervalSince(now), 0), duration)
-        let timeLeftPercent = (clampedRemaining / duration) * 100.0
-        let delta = remaining - timeLeftPercent
-        let target = timeLeftPercent / 100.0
-        let timeStr = String(format: "%.1f%%", timeLeftPercent)
+        let clampedRemainingSteps = min(max(remainingSteps, 1), totalSteps)
+        let currentStep = totalSteps - clampedRemainingSteps + 1
+        let targetPercent = (Double(clampedRemainingSteps - 1) / Double(totalSteps)) * 100.0
+        let delta = remaining - targetPercent
+        let target = targetPercent / 100.0
+        let targetStr = String(format: "%.1f%%", targetPercent)
         let remStr = String(format: "%.1f%%", remaining)
+        let until = DateFormatter.localizedString(from: end, dateStyle: .short, timeStyle: .short)
+        let stepTagZH = "第 \(currentStep)/\(totalSteps) \(stepNameZH)"
+        let stepTagEN = "\(stepNameEN) \(currentStep)/\(totalSteps)"
         if abs(delta) < 0.05 {
-            return Self("与匀速一致", "On steady pace",
-                        "按整周期固定匀速（\(rateZH)）计算：当前剩余时间 \(timeStr)，剩余额度 \(remStr)，与匀速进度基本一致。白线标记此刻匀速位置。",
-                        "Fixed steady pace (\(rateEN)): \(timeStr) time left vs \(remStr) quota left. The white line marks steady pace.",
+            return Self("\(stepTagZH) · 刚好踩线", "\(stepTagEN) · On target",
+                        "按固定每\(stepNameZH) \(fractionLabel) 计算（截至 \(until)）：本\(stepNameZH)结束应剩 \(targetStr)，当前剩余 \(remStr)，刚好达到本\(stepNameZH)累计上限。",
+                        "Fixed \(fractionLabel) per \(stepNameEN.lowercased()) (ends \(until)): target remaining is \(targetStr), currently \(remStr) left.",
                         target: target, isWarning: false)
         }
         let diffStr = String(format: "%.1f%%", abs(delta))
         if delta > 0 {
-            return Self("\(diffStr) 预留", "\(diffStr) buffer",
-                        "按整周期固定匀速（\(rateZH)）计算：当前剩余时间 \(timeStr)，实际剩 \(remStr) 额度，比匀速多留出 \(diffStr)。白线标记此刻匀速位置。",
-                        "Fixed steady pace (\(rateEN)): \(timeStr) time left vs \(remStr) quota left (\(diffStr) ahead of pace). The white line marks steady pace.",
+            return Self("\(stepTagZH) · 预留 \(diffStr)", "\(stepTagEN) · \(diffStr) buffer",
+                        "按固定每\(stepNameZH) \(fractionLabel) 计算（截至 \(until)）：本\(stepNameZH)结束应剩 \(targetStr)，当前剩余 \(remStr)，本\(stepNameZH)还可再用 \(diffStr)。",
+                        "Fixed \(fractionLabel) per \(stepNameEN.lowercased()) (ends \(until)): target remaining is \(targetStr), currently \(remStr) left (\(diffStr) buffer remaining).",
                         target: target, isWarning: false)
         } else {
-            return Self("\(diffStr) 透支", "\(diffStr) overdraft",
-                        "按整周期固定匀速（\(rateZH)）计算：当前剩余时间 \(timeStr)，实际只剩 \(remStr) 额度，比匀速超前消耗了 \(diffStr)。白线标记此刻匀速位置。",
-                        "Fixed steady pace (\(rateEN)): \(timeStr) time left vs \(remStr) quota left (\(diffStr) behind pace). The white line marks steady pace.",
+            return Self("\(stepTagZH) · 透支 \(diffStr)", "\(stepTagEN) · \(diffStr) overdraft",
+                        "按固定每\(stepNameZH) \(fractionLabel) 计算（截至 \(until)）：本\(stepNameZH)结束应剩 \(targetStr)，当前仅剩 \(remStr)，已超过本\(stepNameZH)累计上限 \(diffStr)。",
+                        "Fixed \(fractionLabel) per \(stepNameEN.lowercased()) (ends \(until)): target remaining is \(targetStr), currently \(remStr) left (\(diffStr) over cumulative budget).",
                         target: target, isWarning: true)
         }
     }
@@ -305,13 +315,13 @@ public final class QuotaForecastStore {
         // 账单月长度未知，不从下次重置时间武断地减去 30 天。仅向前数剩余的 24 小时段。
         let maximum = hourly ? 5 * step : (period == .weekly ? 7 * step : 32 * step)
         guard reset.timeIntervalSince(now) <= maximum else { return .invalid }
-        if mode == .steadyPace {
-            return .steadyPace(period, remaining: remaining, reset: reset, now: now)
-        }
         func count(at time: Date) -> Int { Int(ceil(reset.timeIntervalSince(time) / step)) }
         let countNow = count(at: now)
         let end = reset.addingTimeInterval(-Double(countNow - 1) * step)
         result.schedule(end)
+        if mode == .steadyPace {
+            return .steadyPace(period, remaining: remaining, remainingSteps: countNow, end: end)
+        }
         guard reset.timeIntervalSince(at) <= maximum else { return .stale }
         let observedCount = count(at: at)
         if period == .weekly {

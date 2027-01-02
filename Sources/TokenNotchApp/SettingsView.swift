@@ -746,8 +746,8 @@ struct SettingsView: View {
                                     lang: lang
                                 )
                                 : L10n.t(
-                                    "固定匀速线：按周期固定匀速（周 1/7、5h 1/5）对照剩余时间，白线标匀速位置并显示预留或透支。",
-                                    "Steady pace: compares quota left against fixed time left (1/7 per day, 1/5 per hour) to show buffer or overdraft.",
+                                    "固定匀速线：按天/小时整格阶梯（周每天 1/7、5h 每小时 1/5），白线直接标本日累计上限（如第 2 天 2/7 = 剩 71.4%）。",
+                                    "Steady pace: fixed daily/hourly steps (1/7 per day, 1/5 per hour); white line marks the end-of-day cumulative limit (e.g. Day 2 = 71.4% left).",
                                     lang: lang
                                 )
                         ) {

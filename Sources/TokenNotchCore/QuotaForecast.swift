@@ -65,14 +65,17 @@ public struct QuotaForecasts: Equatable, Sendable {
 
 public struct ForecastLine: Equatable, Sendable {
     public let targetRemainingFraction: Double?
+    public let isWarning: Bool
     private let zh, en, detailZH, detailEN: String
 
-    fileprivate init(_ zh: String, _ en: String, _ detailZH: String, _ detailEN: String, target: Double? = nil) {
+    fileprivate init(_ zh: String, _ en: String, _ detailZH: String, _ detailEN: String,
+                     target: Double? = nil, isWarning: Bool = false) {
         self.zh = zh
         self.en = en
         self.detailZH = detailZH
         self.detailEN = detailEN
         self.targetRemainingFraction = target
+        self.isWarning = isWarning
     }
 
     public func text(_ lang: AppLanguage) -> String { L10n.t(zh, en, lang: lang) }
@@ -108,9 +111,60 @@ public struct ForecastLine: Equatable, Sendable {
     }
 
     fileprivate static func weekly(_ plan: WeeklyQuotaPlan) -> Self {
-        Self(L10n.weeklyPlanLine(plan, lang: .zhHans), L10n.weeklyPlanLine(plan, lang: .en),
-             L10n.weeklyPlanHelp(plan, lang: .zhHans), L10n.weeklyPlanHelp(plan, lang: .en),
-             target: plan.targetRemainingFraction)
+        let exceededPlan = (plan.usedThisDay.map { $0 >= plan.allocation - 0.05 } ?? false)
+            || ((plan.targetRemainingFraction.map { $0 * 100 - plan.remainingPercent } ?? 0) >= 0.05)
+        return Self(L10n.weeklyPlanLine(plan, lang: .zhHans), L10n.weeklyPlanLine(plan, lang: .en),
+                    L10n.weeklyPlanHelp(plan, lang: .zhHans), L10n.weeklyPlanHelp(plan, lang: .en),
+                    target: plan.targetRemainingFraction, isWarning: exceededPlan)
+    }
+
+    /// 固定匀速线模式：按整周期时间剩余比例与额度剩余比例直接对比，输出「预留 / 透支」与匀速白线位置。
+    fileprivate static func steadyPace(_ period: ForecastPeriod, remaining: Double, reset: Date, now: Date) -> Self {
+        let duration: TimeInterval
+        let rateZH: String
+        let rateEN: String
+        switch period {
+        case .fiveHour:
+            duration = 5 * 3600
+            rateZH = "每小时 20%"
+            rateEN = "20%/h"
+        case .weekly:
+            duration = 7 * 86_400
+            rateZH = "每天 14.3%（1/7）"
+            rateEN = "14.3%/day (1/7)"
+        case .monthly:
+            duration = 30 * 86_400
+            rateZH = "每天 3.3%（1/30）"
+            rateEN = "3.3%/day (1/30)"
+        case .balance:
+            duration = 7 * 86_400
+            rateZH = "匀速"
+            rateEN = "steady"
+        }
+        let clampedRemaining = min(max(reset.timeIntervalSince(now), 0), duration)
+        let timeLeftPercent = (clampedRemaining / duration) * 100.0
+        let delta = remaining - timeLeftPercent
+        let target = timeLeftPercent / 100.0
+        let timeStr = String(format: "%.1f%%", timeLeftPercent)
+        let remStr = String(format: "%.1f%%", remaining)
+        if abs(delta) < 0.05 {
+            return Self("与匀速一致", "On steady pace",
+                        "按整周期固定匀速（\(rateZH)）计算：当前剩余时间 \(timeStr)，剩余额度 \(remStr)，与匀速进度基本一致。白线标记此刻匀速位置。",
+                        "Fixed steady pace (\(rateEN)): \(timeStr) time left vs \(remStr) quota left. The white line marks steady pace.",
+                        target: target, isWarning: false)
+        }
+        let diffStr = String(format: "%.1f%%", abs(delta))
+        if delta > 0 {
+            return Self("\(diffStr) 预留", "\(diffStr) buffer",
+                        "按整周期固定匀速（\(rateZH)）计算：当前剩余时间 \(timeStr)，实际剩 \(remStr) 额度，比匀速多留出 \(diffStr)。白线标记此刻匀速位置。",
+                        "Fixed steady pace (\(rateEN)): \(timeStr) time left vs \(remStr) quota left (\(diffStr) ahead of pace). The white line marks steady pace.",
+                        target: target, isWarning: false)
+        } else {
+            return Self("\(diffStr) 透支", "\(diffStr) overdraft",
+                        "按整周期固定匀速（\(rateZH)）计算：当前剩余时间 \(timeStr)，实际只剩 \(remStr) 额度，比匀速超前消耗了 \(diffStr)。白线标记此刻匀速位置。",
+                        "Fixed steady pace (\(rateEN)): \(timeStr) time left vs \(remStr) quota left (\(diffStr) behind pace). The white line marks steady pace.",
+                        target: target, isWarning: true)
+        }
     }
 
     fileprivate static func allocation(_ period: ForecastPeriod, remaining: Double,
@@ -132,7 +186,7 @@ public struct ForecastLine: Equatable, Sendable {
                         excess >= 0.05 ? "\(currentEN) · Est. \(pct(excess)) over" : "Est. \(amount) per \(perEN)",
                         "缺少期初读数。以实际重置时间为准，按\(span)分段，含当前时段还剩 \(count) 段。白线按本段首次读数 \(pct(baseline)) 估算，均分后约为\(perZH) \(amount)。本段截至 \(until)。",
                         "No opening sample. The line uses the first reading. Splitting \(pct(baseline)) over \(count) periods including this one gives about \(amount) per \(perEN). This period ends at \(until).",
-                        target: max(0, baseline - budget) / 100)
+                        target: max(0, baseline - budget) / 100, isWarning: excess >= 0.05)
         }
         let target = max(0, opening - budget)
         let left = max(0, remaining - target)
@@ -142,7 +196,7 @@ public struct ForecastLine: Equatable, Sendable {
                     reached ? "\(currentEN) target \(amount) reached" : "\(currentEN) plan \(amount) · \(pct(left)) left",
                     "按\(span)分段，本段截至 \(until)。期初 \(pct(opening)) ÷ 剩余 \(count) 段 ≈ \(amount)，本段已用 \(spent)。白线标记用完建议量时的剩余额度，仅供参考。",
                     "This period ends at \(until). Opening \(pct(opening)) ÷ \(count) periods ≈ \(amount). Used \(spent) this \(perEN). The white line marks the target remaining quota, a guide only.",
-                    target: target / 100)
+                    target: target / 100, isWarning: reached)
     }
 
     fileprivate static func duration(_ seconds: TimeInterval, elapsed: TimeInterval) -> Self {
@@ -201,7 +255,7 @@ public final class QuotaForecastStore {
         }
     }
 
-    public func forecasts(for snapshot: QuotaSnapshot, now: Date) -> QuotaForecasts {
+    public func forecasts(for snapshot: QuotaSnapshot, now: Date, mode: ForecastMode = .dynamicDaily) -> QuotaForecasts {
         var result = QuotaForecasts()
         guard snapshot.status.isHealthyConnection, UsageTimestamp.unix(now.timeIntervalSince1970) != nil else { return result }
         let previous = history
@@ -232,7 +286,7 @@ public final class QuotaForecastStore {
                 guard let window = value else { continue }
                 let line = quotaLine(window, period: period, key: ForecastIdentity.key(snapshot, group.id, period), signature: signature,
                                      plan: snapshot.weeklyPlans[group.id], observed: window.recordedAt ?? snapshot.updatedAt,
-                                     now: now, result: &result)
+                                     now: now, mode: mode, result: &result)
                 result.lines[period, default: [:]][group.id] = line
             }
         }
@@ -240,7 +294,7 @@ public final class QuotaForecastStore {
     }
 
     private func quotaLine(_ window: QuotaWindow, period: ForecastPeriod, key: String, signature: String,
-                           plan: WeeklyQuotaPlan?, observed: Date, now: Date, result: inout QuotaForecasts) -> ForecastLine {
+                           plan: WeeklyQuotaPlan?, observed: Date, now: Date, mode: ForecastMode, result: inout QuotaForecasts) -> ForecastLine {
         let remaining = window.remainingPercent
         guard remaining.isFinite, let at = sampleTime(observed, now: now) else { return .stale }
         guard let reset = window.resetsAt else { return .unknownReset(period, full: remaining == 100) }
@@ -251,6 +305,9 @@ public final class QuotaForecastStore {
         // 账单月长度未知，不从下次重置时间武断地减去 30 天。仅向前数剩余的 24 小时段。
         let maximum = hourly ? 5 * step : (period == .weekly ? 7 * step : 32 * step)
         guard reset.timeIntervalSince(now) <= maximum else { return .invalid }
+        if mode == .steadyPace {
+            return .steadyPace(period, remaining: remaining, reset: reset, now: now)
+        }
         func count(at time: Date) -> Int { Int(ceil(reset.timeIntervalSince(time) / step)) }
         let countNow = count(at: now)
         let end = reset.addingTimeInterval(-Double(countNow - 1) * step)

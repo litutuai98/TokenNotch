@@ -701,9 +701,9 @@ private struct LiquidTeardropDetailCard: View {
 
     private func forecastText(_ plan: ForecastLine) -> some View {
         Text(plan.text(language))
-            .font(.system(size: 10))
+            .font(.system(size: 10, weight: plan.isWarning ? .medium : .regular))
             .monospacedDigit()
-            .foregroundColor(.white.opacity(0.78))
+            .foregroundColor(plan.isWarning ? Color(red: 1.0, green: 0.62, blue: 0.22) : .white.opacity(0.78))
             .lineLimit(1)
             .minimumScaleFactor(0.80)
             .help(plan.help(language))

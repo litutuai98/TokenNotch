@@ -42,6 +42,7 @@ final class EdgePanelController {
     private nonisolated(unsafe) var expandTask: Task<Void, Never>?
     private nonisolated(unsafe) var collapseTask: Task<Void, Never>?
     private nonisolated(unsafe) var revealTask: Task<Void, Never>?
+    private nonisolated(unsafe) var alertDismissTask: Task<Void, Never>?
     private nonisolated(unsafe) var indicatorTarget: IndicatorTarget?
     private(set) var lineHitRect: CGRect = .zero
     private nonisolated(unsafe) var screenObserver: NSObjectProtocol?
@@ -108,6 +109,7 @@ final class EdgePanelController {
         expandTask?.cancel()
         collapseTask?.cancel()
         revealTask?.cancel()
+        alertDismissTask?.cancel()
         if Thread.isMainThread {
             if let globalMouseMonitor { NSEvent.removeMonitor(globalMouseMonitor) }
             if let localMouseMonitor { NSEvent.removeMonitor(localMouseMonitor) }
@@ -157,6 +159,8 @@ final class EdgePanelController {
         panel.onPointer = nil
         cancelPendingTransitions()
         revealTask?.cancel()
+        alertDismissTask?.cancel()
+        alertDismissTask = nil
         indicatorTarget?.orderOut(nil)
         indicatorTarget = nil
         if let globalMouseMonitor {
@@ -182,6 +186,8 @@ final class EdgePanelController {
 
     func toggleManualExpand() {
         cancelPendingTransitions()
+        alertDismissTask?.cancel()
+        alertDismissTask = nil
         if viewModel.isExpanded {
             pinnedUntilHovered = false
             setExpanded(false)
@@ -193,8 +199,55 @@ final class EdgePanelController {
 
     func collapseImmediately() {
         cancelPendingTransitions()
+        alertDismissTask?.cancel()
+        alertDismissTask = nil
         pinnedUntilHovered = false
         setExpanded(false)
+    }
+
+    /// 用量超额/透支或低于警戒线时主动弹出面板、展开对应圆环详情卡，并播放系统提示音；5.5 秒后若鼠标未停留在面板上自动收回。
+    func presentAlert(for ringID: String) {
+        guard !viewModel.settings.panel.recordingMode else { return }
+        playAlertSound(viewModel.settings.alertSound)
+        cancelPendingTransitions()
+        alertDismissTask?.cancel()
+        alertDismissTask = nil
+        if viewModel.otherSnapshots.contains(where: { $0.id == ringID }) {
+            viewModel.unfoldAllRingsForAlert()
+        }
+        pinnedUntilHovered = true
+        let wasExpanded = viewModel.isExpanded
+        if !wasExpanded {
+            setExpanded(true)
+        }
+        let openDelay: UInt64 = wasExpanded ? 0 : 320_000_000
+        alertDismissTask = Task { @MainActor [weak self] in
+            if openDelay > 0 {
+                try? await Task.sleep(nanoseconds: openDelay)
+            }
+            guard let self, !Task.isCancelled, self.viewModel.isExpanded else { return }
+            self.viewModel.cancelDeferredHover()
+            if self.viewModel.panelSnapshots.contains(where: { $0.id == ringID }) {
+                self.viewModel.hoveredRingID = ringID
+            }
+            try? await Task.sleep(nanoseconds: 5_500_000_000)
+            guard !Task.isCancelled, self.viewModel.isExpanded else { return }
+            let loc = NSEvent.mouseLocation
+            if !self.expandedHitRect.contains(loc) && !self.isTrigger(loc) {
+                self.pinnedUntilHovered = false
+                self.setExpanded(false)
+            }
+            self.alertDismissTask = nil
+        }
+    }
+
+    private func playAlertSound(_ sound: AlertSound) {
+        guard sound != .silent else { return }
+        if let effect = NSSound(named: NSSound.Name(sound.rawValue)) {
+            effect.play()
+        } else {
+            NSSound.beep()
+        }
     }
 
     func rebuildLayout() {
@@ -526,6 +579,8 @@ final class EdgePanelController {
             let inside = expandedHitRect.contains(point) || isTrigger(point)
             if inside {
                 pinnedUntilHovered = false
+                alertDismissTask?.cancel()
+                alertDismissTask = nil
                 collapseTask?.cancel()
                 collapseTask = nil
             } else if !pinnedUntilHovered {

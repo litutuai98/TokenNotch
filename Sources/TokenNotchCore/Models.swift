@@ -490,6 +490,27 @@ public struct RingAppearance: Codable, Equatable, Sendable {
     }
 }
 
+/// 额度预测算法模式
+public enum ForecastMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// 动态日预算：剩余额度 ÷ 剩余天数（或小时），白线标记本日/本小时建议用完的位置
+    case dynamicDaily
+    /// 固定匀速线：按周期固定匀速（周 1/7、5h 1/5）对照剩余时间，白线标记匀速位置并显示预留 / 透支
+    case steadyPace
+
+    public var id: String { rawValue }
+}
+
+/// 超额提醒提示音（使用 macOS 原生系统音效，零外部资源依赖）
+public enum AlertSound: String, Codable, CaseIterable, Identifiable, Sendable {
+    case glass = "Glass"
+    case pop = "Pop"
+    case ping = "Ping"
+    case funk = "Funk"
+    case silent = "Silent"
+
+    public var id: String { rawValue }
+}
+
 /// 应用全局设置（极简，前向兼容 Codable）
 public struct AppSettings: Codable, Equatable, Sendable {
     public var edgePosition: EdgePosition
@@ -507,6 +528,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var effectiveRefreshSeconds: Int { max(30, refreshIntervalSeconds) }
     public var demoModeEnabled: Bool
     public var enableUsagePrediction: Bool
+    public var forecastMode: ForecastMode
+    public var enableOverQuotaAlert: Bool
+    public var alertSound: AlertSound
     public var language: AppLanguage
 
     public init(
@@ -524,6 +548,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         refreshIntervalSeconds: Int = 60,
         demoModeEnabled: Bool = false,
         enableUsagePrediction: Bool = true,
+        forecastMode: ForecastMode = .steadyPace,
+        enableOverQuotaAlert: Bool = true,
+        alertSound: AlertSound = .glass,
         language: AppLanguage = .zhHans
     ) {
         self.edgePosition = edgePosition
@@ -540,13 +567,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.refreshIntervalSeconds = refreshIntervalSeconds
         self.demoModeEnabled = demoModeEnabled
         self.enableUsagePrediction = enableUsagePrediction
+        self.forecastMode = forecastMode
+        self.enableOverQuotaAlert = enableOverQuotaAlert
+        self.alertSound = alertSound
         self.language = language
     }
 
     enum CodingKeys: String, CodingKey {
         case edgePosition, topAlignment, idleStyle, surfaceStyle, ringMapping, ringAppearance, panel, rings
         case dockFraction, dockScreenID, lockPosition
-        case refreshIntervalSeconds, demoModeEnabled, enableUsagePrediction, language
+        case refreshIntervalSeconds, demoModeEnabled, enableUsagePrediction, forecastMode
+        case enableOverQuotaAlert, alertSound, language
     }
 
     private struct AnyDecodable: Decodable {
@@ -598,6 +629,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         refreshIntervalSeconds = (try? c.decodeIfPresent(Int.self, forKey: .refreshIntervalSeconds)) ?? 60
         demoModeEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .demoModeEnabled)) ?? false
         enableUsagePrediction = (try? c.decodeIfPresent(Bool.self, forKey: .enableUsagePrediction)) ?? true
+        forecastMode = (try? c.decodeIfPresent(ForecastMode.self, forKey: .forecastMode)) ?? .steadyPace
+        enableOverQuotaAlert = (try? c.decodeIfPresent(Bool.self, forKey: .enableOverQuotaAlert)) ?? true
+        alertSound = (try? c.decodeIfPresent(AlertSound.self, forKey: .alertSound)) ?? .glass
         language = (try? c.decodeIfPresent(AppLanguage.self, forKey: .language)) ?? .zhHans
     }
 

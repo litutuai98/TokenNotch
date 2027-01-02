@@ -875,7 +875,10 @@ struct TokenNotchTestRunner {
             try expectEqual(store.plans(for: today).values.first?.isEstimate, true)
             let freshStore = WeeklyPlanStore()
             let fresh = try sample(80, recordedAt: closingTime, refreshedAt: next)
-            try expectEqual(freshStore.plans(for: fresh).values.first?.isEstimate, true)
+            let beforeTodayPlan = freshStore.plans(for: fresh).values.first
+            try expectEqual(beforeTodayPlan?.isEstimate, true)
+            // 换日后尚未产生当日新会话时，仍应画出基于最近已知余量的估算白线（80% - 80%/6）
+            try expectNear(beforeTodayPlan?.targetRemainingFraction ?? -1, (80.0 - 80.0 / 6.0) / 100.0)
             let observed = freshStore.plans(for: today).values.first
             try expectEqual(observed?.openingPercent, 80)
             try expectEqual(observed?.usedThisDay, 2)

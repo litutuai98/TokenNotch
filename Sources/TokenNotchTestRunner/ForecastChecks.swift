@@ -204,4 +204,79 @@ func testQuotaForecasts() throws {
     let object = try JSONSerialization.jsonObject(with: Data(contentsOf: ledgerURL)) as? [String: [String: Any]]
     let records = object?.values.first?["samples"] as? [[String: Any]]
     try expect((72...73).contains(records?.count ?? 0), "Hourly history size must be bounded")
+
+    // 固定匀速线模式：按剩余时间比例画白线并区分预留/透支，且与 AppSettings 持久化兼容。
+    let steadyStore = QuotaForecastStore()
+    let overdraftSnap = snapshot(0, codex, week: quota(54, 5 * day + 21 * hour))
+    let overdraftLine = steadyStore.forecasts(for: overdraftSnap, now: epoch, mode: .steadyPace).line(for: .weekly)
+    try expectNear(overdraftLine?.targetRemainingFraction ?? -1, (5 * day + 21 * hour) / (7 * day))
+    try expectEqual(overdraftLine?.isWarning, true)
+    try expect(overdraftLine?.text(.zhHans).contains("29.9% 透支") == true, "54% left vs 83.9% time left = 29.9% overdraft")
+    try expect(overdraftLine?.text(.en).contains("29.9% overdraft") == true, "English overdraft label")
+
+    let bufferSnap = snapshot(0, codex, week: quota(87, 4 * day + 20 * hour))
+    let bufferLine = steadyStore.forecasts(for: bufferSnap, now: epoch, mode: .steadyPace).line(for: .weekly)
+    try expectNear(bufferLine?.targetRemainingFraction ?? -1, (4 * day + 20 * hour) / (7 * day))
+    try expectEqual(bufferLine?.isWarning, false)
+    try expect(bufferLine?.text(.zhHans).contains("18.0% 预留") == true, "87% left vs 69.0% time left = 18.0% buffer")
+
+    try expectEqual(AppSettings().forecastMode, .steadyPace)
+    let legacyDecoded = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+    try expectEqual(legacyDecoded.forecastMode, .steadyPace)
+    var savedSettings = AppSettings(forecastMode: .dynamicDaily)
+    let encodedSettings = try JSONEncoder().encode(savedSettings)
+    savedSettings = try JSONDecoder().decode(AppSettings.self, from: encodedSettings)
+    try expectEqual(savedSettings.forecastMode, .dynamicDaily)
+    try expectEqual(savedSettings.enableOverQuotaAlert, true)
+    try expectEqual(savedSettings.alertSound, .glass)
+
+    // 超额主动弹出与声音提醒状态机：
+    // - 周额度每天最多触发 1 次（继续消耗和重启均不重复，次日新消耗才允许再次提醒）；
+    // - 5 小时额度每 5h 周期最多触发 1 次（重置进入新周期才允许再次提醒）。
+    let alertFile = folder.appendingPathComponent("alert-history.json")
+    let monitor = QuotaAlertMonitor(fileURL: alertFile)
+    let appearance = RingAppearance()
+    func makeSteadySnap(_ rem: Double, resetOffset: TimeInterval, fiveRem: Double? = nil, fiveResetOffset: TimeInterval = 3 * hour, at time: Date) -> QuotaSnapshot {
+        let fiveWin = fiveRem.map { QuotaWindow(remainingPercent: $0, resetsAt: time.addingTimeInterval(fiveResetOffset), label: "5h") }
+        var s = QuotaSnapshot(id: "codex", config: codex, status: .connected,
+                              fiveHourWindow: fiveWin,
+                              weeklyWindow: QuotaWindow(remainingPercent: rem, resetsAt: time.addingTimeInterval(resetOffset), label: "week"),
+                              updatedAt: time)
+        s.forecasts = QuotaForecastStore().forecasts(for: s, now: time, mode: .steadyPace)
+        return s
+    }
+    // 1. 正常态（周剩 90%，时间剩 83.9%）→ 不触发
+    let okSnap = makeSteadySnap(90, resetOffset: 5 * day + 21 * hour, at: epoch)
+    try expectEqual(monitor.evaluate(snapshot: okSnap, appearance: appearance, enablePrediction: true, now: epoch), nil)
+    // 2. 从正常跨入透支（周掉到 70%）→ 当天首次触发！
+    let crossed = makeSteadySnap(70, resetOffset: 5 * day + 21 * hour - 60, at: epoch.addingTimeInterval(60))
+    let firstEvent = monitor.evaluate(snapshot: crossed, appearance: appearance, enablePrediction: true, now: epoch.addingTimeInterval(60))
+    try expectEqual(firstEvent?.ringID, "codex")
+    // 3. 同一天继续大幅消耗（掉到 60%、50%）→ 当天已提醒过，绝不重复触发！
+    let deeperSameDay = makeSteadySnap(50, resetOffset: 5 * day + 21 * hour - 600, at: epoch.addingTimeInterval(600))
+    try expectEqual(monitor.evaluate(snapshot: deeperSameDay, appearance: appearance, enablePrediction: true, now: epoch.addingTimeInterval(600)), nil)
+    // 4. 即使重启应用（重新加载 alert-history.json）且继续消耗 → 当天依然不再触发！
+    let restartedMonitor = QuotaAlertMonitor(fileURL: alertFile)
+    _ = restartedMonitor.evaluate(snapshot: deeperSameDay, appearance: appearance, enablePrediction: true, now: epoch.addingTimeInterval(660))
+    let evenDeeper = makeSteadySnap(45, resetOffset: 5 * day + 21 * hour - 720, at: epoch.addingTimeInterval(720))
+    try expectEqual(restartedMonitor.evaluate(snapshot: evenDeeper, appearance: appearance, enablePrediction: true, now: epoch.addingTimeInterval(720)), nil)
+    // 5. 到了次日（+24h）再次消耗 → 允许新的一天触发一次！
+    let nextDay = epoch.addingTimeInterval(day + 600)
+    let nextDayDrop = makeSteadySnap(40, resetOffset: 4 * day + 21 * hour - 600, at: nextDay)
+    let nextDayEvent = restartedMonitor.evaluate(snapshot: nextDayDrop, appearance: appearance, enablePrediction: true, now: nextDay)
+    try expectEqual(nextDayEvent?.ringID, "codex")
+    // 6. 5 小时额度测试：同一 5h 周期只提醒一次，重置进入下一个 5h 周期后才可再提醒
+    let fiveMonitor = QuotaAlertMonitor()
+    let fiveOK = makeSteadySnap(95, resetOffset: 6 * day, fiveRem: 90, fiveResetOffset: 3 * hour, at: epoch)
+    try expectEqual(fiveMonitor.evaluate(snapshot: fiveOK, appearance: appearance, enablePrediction: true, now: epoch), nil)
+    let fiveCross = makeSteadySnap(95, resetOffset: 6 * day - 60, fiveRem: 40, fiveResetOffset: 3 * hour - 60, at: epoch.addingTimeInterval(60))
+    try expectEqual(fiveMonitor.evaluate(snapshot: fiveCross, appearance: appearance, enablePrediction: true, now: epoch.addingTimeInterval(60))?.reason, "5h-overpace")
+    let fiveMore = makeSteadySnap(95, resetOffset: 6 * day - 120, fiveRem: 25, fiveResetOffset: 3 * hour - 120, at: epoch.addingTimeInterval(120))
+    try expectEqual(fiveMonitor.evaluate(snapshot: fiveMore, appearance: appearance, enablePrediction: true, now: epoch.addingTimeInterval(120)), nil)
+    // 新 5h 周期（+6h）重新正常后再超额 → 可再次触发
+    let newCycleTime = epoch.addingTimeInterval(6 * hour)
+    let newCycleOK = makeSteadySnap(95, resetOffset: 5 * day + 18 * hour, fiveRem: 95, fiveResetOffset: 4 * hour, at: newCycleTime)
+    try expectEqual(fiveMonitor.evaluate(snapshot: newCycleOK, appearance: appearance, enablePrediction: true, now: newCycleTime), nil)
+    let newCycleCross = makeSteadySnap(95, resetOffset: 5 * day + 18 * hour - 60, fiveRem: 40, fiveResetOffset: 4 * hour - 60, at: newCycleTime.addingTimeInterval(60))
+    try expectEqual(fiveMonitor.evaluate(snapshot: newCycleCross, appearance: appearance, enablePrediction: true, now: newCycleTime.addingTimeInterval(60))?.reason, "5h-overpace")
 }

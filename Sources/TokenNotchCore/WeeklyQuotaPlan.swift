@@ -14,6 +14,7 @@ public struct WeeklyQuotaPlan: Equatable, Sendable {
     public var daysIncludingCurrent: Int { 8 - day }
     public var isEstimate: Bool { openingPercent == nil }
     let estimateStart: Double?
+    var hasTodayEstimate: Bool { estimateStart != nil }
     var baseline: Double { openingPercent ?? estimateStart ?? remainingPercent }
     public var allocation: Double { baseline / Double(daysIncludingCurrent) }
     public var usedThisDay: Double? { openingPercent.map { max(0, $0 - remainingPercent) } }
@@ -22,9 +23,9 @@ public struct WeeklyQuotaPlan: Equatable, Sendable {
         guard day > 1, let openingPercent else { return nil }
         return (100 - openingPercent) / Double(day - 1)
     }
-    /// 白线标记本日按计划用完时还应剩下的周额度。缺少日初读数时固定在本日首次有效读数上估算。
+    /// 白线标记本日按计划用完时还应剩下的周额度。缺少日初或本日新读数时，按最近已知基线估算。
     public var targetRemainingFraction: Double? {
-        (openingPercent ?? estimateStart).map { max(0, $0 - allocation) / 100 }
+        max(0, baseline - allocation) / 100
     }
 
     fileprivate init(day: Int, dayEndsAt: Date, opening: Double?, remaining: Double, previous: Double?, estimateStart: Double?) {

@@ -84,12 +84,14 @@ public final class AppViewModel: ObservableObject {
 
     public var onLayoutChanged: (() -> Void)?
     public var onOpenSettings: (() -> Void)?
+    public var onQuotaAlert: ((String) -> Void)?
 
     private let settingsStore: SettingsStore
     private let aggregator: QuotaAggregator
     private let planStore: WeeklyPlanStore
     private let forecastStore: QuotaForecastStore
     private let peakStore: BalancePeakStore
+    private let alertMonitor: QuotaAlertMonitor
     private var demoForecastStore = QuotaForecastStore()
     private nonisolated(unsafe) var refreshTimer: Timer?
     private let activeTaskLock = OSAllocatedUnfairLock<[String: Task<Void, Never>]>(initialState: [:])
@@ -142,8 +144,11 @@ public final class AppViewModel: ObservableObject {
             .appendingPathComponent("forecast.json"))
         self.peakStore = BalancePeakStore(fileURL: settingsStore.fileURL.deletingLastPathComponent()
             .appendingPathComponent("balance-peaks.json"))
+        self.alertMonitor = QuotaAlertMonitor(fileURL: settingsStore.fileURL.deletingLastPathComponent()
+            .appendingPathComponent("alert-history.json"))
         self.settings = settingsStore.load()
         self.lastPredictionSetting = settings.enableUsagePrediction
+        self.lastForecastMode = settings.forecastMode
         triggerRefresh()
     }
 
@@ -190,6 +195,17 @@ public final class AppViewModel: ObservableObject {
         onLayoutChanged?()
     }
 
+    func unfoldAllRingsForAlert() {
+        guard !otherSnapshots.isEmpty, !showingAllRings else { return }
+        showingAllRings = true
+        onLayoutChanged?()
+    }
+
+    func previewQuotaAlert() {
+        guard let targetID = snapshots.first(where: { $0.status.isHealthyConnection })?.id ?? snapshots.first?.id else { return }
+        onQuotaAlert?(targetID)
+    }
+
     func setRecordingMode(_ enabled: Bool) {
         guard settings.panel.recordingMode != enabled else { return }
         pendingHoverID = nil
@@ -207,8 +223,9 @@ public final class AppViewModel: ObservableObject {
         needsRefresh: Bool = false
     ) {
         try? settingsStore.save(settings)
-        if settings.enableUsagePrediction != lastPredictionSetting {
+        if settings.enableUsagePrediction != lastPredictionSetting || settings.forecastMode != lastForecastMode {
             lastPredictionSetting = settings.enableUsagePrediction
+            lastForecastMode = settings.forecastMode
             let now = Date()
             snapshots = snapshots.map { snapshot in
                 var updated = snapshot
@@ -288,6 +305,7 @@ public final class AppViewModel: ObservableObject {
         lastUpdatedAt = Date()
         advanceTimerForBoundary()
         onLayoutChanged?()
+        checkQuotaAlert(for: updated)
     }
 
     func refreshRing(_ id: String) {
@@ -362,7 +380,12 @@ public final class AppViewModel: ObservableObject {
                     self.updateForecasts(&updated, now: Date())
                 }
                 self.snapshots[slot] = updated
-                if !single.demoModeEnabled { self.advanceTimerForBoundary() }
+                if !single.demoModeEnabled {
+                    self.advanceTimerForBoundary()
+                    if !loadingHistory {
+                        self.checkQuotaAlert(for: updated)
+                    }
+                }
                 if self.panelSnapshots.contains(where: { $0.id == id }) { self.onLayoutChanged?() }
             }
             _ = await source.refreshAll(settings: single,
@@ -378,6 +401,21 @@ public final class AppViewModel: ObservableObject {
     }
 
     private var lastPredictionSetting = true
+    private var lastForecastMode: ForecastMode = .steadyPace
+
+    private func checkQuotaAlert(for snapshot: QuotaSnapshot) {
+        guard settings.enableOverQuotaAlert,
+              !settings.demoModeEnabled,
+              !settings.panel.recordingMode else { return }
+        if let event = alertMonitor.evaluate(
+            snapshot: snapshot,
+            appearance: settings.ringAppearance,
+            enablePrediction: settings.enableUsagePrediction,
+            now: Date()
+        ) {
+            onQuotaAlert?(event.ringID)
+        }
+    }
 
     private func updateForecasts(_ snapshot: inout QuotaSnapshot, now: Date) {
         guard settings.enableUsagePrediction else {
@@ -388,7 +426,7 @@ public final class AppViewModel: ObservableObject {
         let weekly = settings.demoModeEnabled ? WeeklyPlanStore() : planStore
         snapshot.weeklyPlans = weekly.plans(for: snapshot, now: now)
         let forecasts = settings.demoModeEnabled ? demoForecastStore : forecastStore
-        snapshot.forecasts = forecasts.forecasts(for: snapshot, now: now)
+        snapshot.forecasts = forecasts.forecasts(for: snapshot, now: now, mode: settings.forecastMode)
     }
 
     /// 切组只更换已读到的窗口，不重跑 CLI。查询过程中切组也保留用户最后的选择。

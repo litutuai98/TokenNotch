@@ -133,8 +133,11 @@ public enum L10n {
         let count = plan.daysIncludingCurrent
         let budget = percent(plan.allocation)
         let start = percent(plan.baseline)
-        if plan.targetRemainingFraction == nil { return t("等待本日读数后再画白线。","Waiting for today's reading before drawing the line.",lang:lang) }
         guard let used = plan.usedThisDay else {
+            if !plan.hasTodayEstimate {
+                return t("本日尚无新读数，白线暂按最近一次已知剩余 \(start) 估算。按含今天在内的 \(count) 天均分，约为每天 \(budget)，本日产生新用量后会自动更新。",
+                         "No reading today yet. The line estimates from the last known balance of \(start). Splitting across \(count) days including today gives about \(budget) per day.", lang: lang)
+            }
             return t("缺少这一天开始时的额度记录。白线按本日首次读数估算。将剩余 \(start) 按含今天在内的 \(count) 天均分，约为每天 \(budget)。",
                      "No opening reading. The line uses the first reading today. Splitting \(start) across \(count) days including today gives about \(budget) per day.", lang: lang)
         }

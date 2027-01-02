@@ -213,7 +213,7 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
 
-                Text("TokenNotch 0.1.0")
+                Text("TokenNotch 0.2.0")
                     .font(.system(size: 10.5))
                     .foregroundColor(.white.opacity(0.30))
             }
@@ -718,8 +718,8 @@ struct SettingsView: View {
                     settingsRow(
                         title: L10n.t("额度规划与预测", "Quota Planning & Forecasts", lang: lang),
                         subtitle: L10n.t(
-                            "从重置时刻起，5 小时额度按小时分配，周、月额度按天分配。余额按实际消耗趋势估算。缺少记录或重置时间时会提示。",
-                            "From each reset, plan 5-hour quotas by hour and weekly or monthly quotas by day. Balance forecasts use past spending. Missing history or reset times are flagged.",
+                            "在进度条上显示白色参考线与用量预测；API 余额按实际消耗趋势估算可用时长。",
+                            "Show the white guide line and usage forecast on quota bars; API balances estimate days left from spending.",
                             lang: lang
                         )
                     ) {
@@ -733,6 +733,92 @@ struct SettingsView: View {
                         .toggleStyle(.switch)
                         .controlSize(.small)
                         .labelsHidden()
+                    }
+
+                    if viewModel.settings.enableUsagePrediction {
+                        cardDivider
+                        settingsRow(
+                            title: L10n.t("预测算法", "Forecast Mode", lang: lang),
+                            subtitle: viewModel.settings.forecastMode == .dynamicDaily
+                                ? L10n.t(
+                                    "动态日预算：按「剩余额度 ÷ 剩余天数（或小时）」重算，白线标本日建议用完的位置。",
+                                    "Dynamic daily: divides remaining quota by remaining days (or hours); white line marks today's target.",
+                                    lang: lang
+                                )
+                                : L10n.t(
+                                    "固定匀速线：按周期固定匀速（周 1/7、5h 1/5）对照剩余时间，白线标匀速位置并显示预留或透支。",
+                                    "Steady pace: compares quota left against fixed time left (1/7 per day, 1/5 per hour) to show buffer or overdraft.",
+                                    lang: lang
+                                )
+                        ) {
+                            Picker("", selection: Binding(
+                                get: { viewModel.settings.forecastMode },
+                                set: {
+                                    viewModel.settings.forecastMode = $0
+                                    viewModel.saveSettings(needsLayoutUpdate: false, needsRefresh: false)
+                                }
+                            )) {
+                                Text(L10n.t("固定匀速线", "Steady Pace", lang: lang)).tag(ForecastMode.steadyPace)
+                                Text(L10n.t("动态日预算", "Dynamic Daily", lang: lang)).tag(ForecastMode.dynamicDaily)
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 210)
+                            .labelsHidden()
+                        }
+                    }
+
+                    cardDivider
+                    settingsRow(
+                        title: L10n.t("超额主动弹出与声音提醒", "Over-Quota Popup & Sound Alert", lang: lang),
+                        subtitle: L10n.t(
+                            "用量超匀速线/日计划或低于警戒值时主动弹出并响铃。5 小时额度每周期最多 1 次，周额度每天最多 1 次；录屏模式静音。",
+                            "Pops out and plays a sound when over pace/plan or below the alert threshold. At most once per 5h cycle or once per day for weekly limits; muted in recording mode.",
+                            lang: lang
+                        )
+                    ) {
+                        Toggle("", isOn: Binding(
+                            get: { viewModel.settings.enableOverQuotaAlert },
+                            set: {
+                                viewModel.settings.enableOverQuotaAlert = $0
+                                viewModel.saveSettings(needsLayoutUpdate: false, needsRefresh: false)
+                            }
+                        ))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .labelsHidden()
+                    }
+
+                    if viewModel.settings.enableOverQuotaAlert {
+                        cardDivider
+                        settingsRow(
+                            title: L10n.t("提醒音效", "Alert Sound", lang: lang),
+                            subtitle: L10n.t("使用系统提示音，可点右侧试听并预览主动弹出效果。", "Uses macOS system sounds. Click Preview to test popup and sound.", lang: lang)
+                        ) {
+                            HStack(spacing: 8) {
+                                Picker("", selection: Binding(
+                                    get: { viewModel.settings.alertSound },
+                                    set: {
+                                        viewModel.settings.alertSound = $0
+                                        viewModel.saveSettings(needsLayoutUpdate: false, needsRefresh: false)
+                                    }
+                                )) {
+                                    Text(L10n.t("清脆 (Glass)", "Glass", lang: lang)).tag(AlertSound.glass)
+                                    Text(L10n.t("轻响 (Pop)", "Pop", lang: lang)).tag(AlertSound.pop)
+                                    Text(L10n.t("提示 (Ping)", "Ping", lang: lang)).tag(AlertSound.ping)
+                                    Text(L10n.t("低沉 (Funk)", "Funk", lang: lang)).tag(AlertSound.funk)
+                                    Text(L10n.t("仅弹出（静音）", "Popup only (Silent)", lang: lang)).tag(AlertSound.silent)
+                                }
+                                .pickerStyle(.menu)
+                                .frame(width: 132)
+                                .labelsHidden()
+
+                                Button(L10n.t("试听预览", "Preview", lang: lang)) {
+                                    viewModel.previewQuotaAlert()
+                                }
+                                .controlSize(.small)
+                                .disabled(viewModel.settings.panel.recordingMode)
+                            }
+                        }
                     }
                 }
             }

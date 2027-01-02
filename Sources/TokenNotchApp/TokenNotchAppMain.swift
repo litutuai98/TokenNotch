@@ -41,6 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         viewModel.onOpenSettings = { [weak self] in
             self?.openSettingsWindow()
         }
+        viewModel.onQuotaAlert = { [weak self] ringID in
+            self?.panelController.presentAlert(for: ringID)
+        }
 
         setupMenuBarItem()
         panelController.show()

@@ -325,7 +325,7 @@ struct SettingsView: View {
                                     .buttonStyle(.plain)
                                 }
                             } else {
-                                Text(ring.displayName)
+                                Text(L10n.ringDisplayName(ring, lang: lang))
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundColor(.white.opacity(ring.isEnabled ? 0.94 : 0.50))
                                 ringDetail(for: ring)
@@ -423,7 +423,7 @@ struct SettingsView: View {
         let pinned = viewModel.settings.panel.pinnedIDs.contains(ring.id)
         let title = pinned ? L10n.t("取消固定", "Unpin", lang: lang) : L10n.t("固定", "Pin", lang: lang)
         let hint = ring.isEnabled || pinned
-            ? "\(title) \(ring.displayName)"
+            ? "\(title) \(L10n.ringDisplayName(ring, lang: lang))"
             : L10n.t("启用后即可固定", "Enable this ring to pin it", lang: lang)
         return Button {
             viewModel.togglePin(id: ring.id)
@@ -935,7 +935,7 @@ struct SettingsView: View {
         let chosen = localFirst ? nil : (sources.first { $0.id == validSetupID } ?? sources.first { $0.isEnabled } ?? sources.first)
         return VStack(alignment: .leading, spacing: 18) {
             if let selected = rings.first(where: { $0.id == validSetupID && !$0.isEnabled && $0.kind.supportsSessionMode }) {
-                Button(L10n.t("启用 ", "Enable ", lang: lang) + selected.displayName) {
+                Button(L10n.t("启用 ", "Enable ", lang: lang) + L10n.ringDisplayName(selected, lang: lang)) {
                     viewModel.toggleRingEnabled(id: selected.id, enabled: true)
                 }
             }
@@ -958,7 +958,7 @@ struct SettingsView: View {
                         Text(L10n.t("选择余额来源", "Choose Balance Source", lang: lang)).tag("")
                     }
                     ForEach(sources) { item in
-                        Text(item.displayName).tag(item.id)
+                        Text(L10n.ringDisplayName(item, lang: lang)).tag(item.id)
                     }
                 }.labelsHidden().frame(width: 167)
             }
@@ -1115,7 +1115,7 @@ struct SettingsView: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 ProviderBrandIcon(kind: ring.kind, size: 15, tint: .white.opacity(0.9))
-                Text(claude ? "Claude Code" : (gemini ? "Gemini CLI" : ring.displayName))
+                Text(claude ? "Claude Code" : (gemini ? "Gemini CLI" : L10n.ringDisplayName(ring, lang: lang)))
                     .fontWeight(.semibold).frame(width: 118, alignment: .leading)
                 Circle().fill(info.1).frame(width: 7, height: 7)
                 Text(info.0).foregroundColor(info.1)
@@ -1135,7 +1135,7 @@ struct SettingsView: View {
             if selectable && !viewModel.settings.panel.recordingMode {
                 if ring.sessionMode == .thirdParty {
                     if let balance = snapshot?.apiBalance, !demo {
-                        Text((snapshot?.sourceNote ?? "API") + " · " + balance.formattedBalance(language: lang))
+                        Text(L10n.sourceNote(snapshot?.sourceNote, lang: lang) + " · " + balance.formattedBalance(language: lang))
                             .foregroundStyle(.white.opacity(0.92))
                             .padding(.leading, 23).monospacedDigit()
                     }
@@ -1163,7 +1163,7 @@ struct SettingsView: View {
                 }
             }
             if let detail = info.2, !viewModel.settings.panel.recordingMode {
-                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(L10n.statusMessage(detail, lang: lang)).font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, 23)
             }
             if gemini || doubaoDesktop {

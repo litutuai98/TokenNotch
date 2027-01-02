@@ -145,43 +145,11 @@ struct UsageConnectionCard: View {
     }
 
     private func localizedSourceNote(_ note: String?) -> String {
-        let raw = note ?? "API"
-        guard language == .en else { return raw }
-        if raw == "API · 余额" { return "API · Balance" }
-        if raw == "API · 令牌额度" { return "API · Token quota" }
-        if raw.hasPrefix("API · 令牌额度") {
-            return "API · Token quota" + raw.dropFirst("API · 令牌额度".count)
-        }
-        if raw == "API · 自定义余额" { return "API · Custom balance" }
-        return raw
+        L10n.sourceNote(note, lang: language)
     }
 
     private func localizedReason(_ reason: String) -> String {
-        guard language == .en else { return reason }
-        switch reason {
-        case "未配置":
-            return "Not configured"
-        case "请在设置中填写 API 地址和 Key", "请先配置 API Key", "请先输入 API Key", "未检测到已保存的 API Key":
-            return "Configure API URL and key in Settings"
-        case "未填写 API 地址（例如 https://relay.example.com/v1）", "请填写 API 地址（例如 https://relay.example.com/v1）":
-            return "Enter an API URL (e.g. https://relay.example.com/v1)"
-        case "API 地址格式无效，请检查网址":
-            return "Invalid API URL format"
-        case "API Key 格式无效":
-            return "Invalid API key format"
-        case "已在 Gemini CLI 登录/初始化，等待会话产生 Token 记录":
-            return "Gemini CLI initialized. Waiting for session token logs."
-        case "未检测到 Gemini CLI 本地会话记录":
-            return "No local Gemini CLI session logs found."
-        case "无法连接中转站，请检查网络或地址":
-            return "Unable to connect to relay. Check network or URL."
-        case "密钥无效或没有余额查询权限":
-            return "Invalid key or missing balance permission"
-        case "查询频率过高，请稍后重试":
-            return "Rate limited. Please retry later."
-        default:
-            return reason
-        }
+        L10n.statusMessage(reason, lang: language)
     }
 
     @ViewBuilder private var sourceStatus: some View {

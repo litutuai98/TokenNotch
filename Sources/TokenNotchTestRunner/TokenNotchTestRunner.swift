@@ -943,6 +943,16 @@ struct TokenNotchTestRunner {
             let projSafe = QuotaProjection(paceDeltaPercent: 17.1, projectedRemainingAtReset: 40, willExhaustBeforeReset: false, secondsUntilExhaustion: nil)
             try expectEqual(L10n.paceTag(for: projSafe, lang: .zhHans), "比匀速少用 17.1 个百分点")
             try expectEqual(L10n.paceTag(for: projSafe, lang: .en), "17.1 pp below pace")
+
+            let relayDefault = RingItemConfig(id: "relay-default", kind: .relayAPI, customName: "中转站 API")
+            let relaySecond = RingItemConfig(id: "relay-2", kind: .relayAPI, customName: "中转站 2")
+            try expectEqual(L10n.ringDisplayName(relayDefault, lang: .en), "Relay API")
+            try expectEqual(L10n.ringDisplayName(relaySecond, lang: .en), "Relay 2")
+            try expectEqual(L10n.sourceNote("API · 账户余额", lang: .en), "API · Account balance")
+            try expectEqual(L10n.sourceNote("API · 令牌额度 · New-API", lang: .en), "API · Token quota · New-API")
+            try expectEqual(L10n.statusMessage("请在「用量来源」填写并保存 API Key", lang: .en), "Enter and save an API key in Data Sources.")
+            try expectEqual(L10n.statusMessage("请填写有效的 API 地址", lang: .en), "Enter a valid API URL.")
+            try expectEqual(L10n.statusMessage("余额接口暂时不可用（HTTP 502）", lang: .en), "Balance API temporarily unavailable (HTTP 502).")
         }
 
         print("Results: \(passed) passed, \(failed) failed.")

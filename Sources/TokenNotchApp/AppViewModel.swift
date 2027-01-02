@@ -543,7 +543,7 @@ public final class AppViewModel: ObservableObject {
         var newRing = RingItemConfig(
             id: "relay-\(UUID().uuidString.prefix(8).lowercased())",
             kind: .relayAPI,
-            customName: "中转站 \(count)",
+            customName: settings.language == .en ? "Relay \(count)" : "中转站 \(count)",
             isEnabled: true,
             referenceBudget: 20,
             currencySymbol: "$",

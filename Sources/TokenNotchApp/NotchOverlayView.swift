@@ -481,7 +481,7 @@ private struct LiquidTeardropDetailCard: View {
     private var heading: String {
         let showUsage = snapshot.apiBalance == nil && (snapshot.config.kind.isSubscription || snapshot.weeklyTokens != nil)
         let label = showUsage ? L10n.t("用量", "Usage", lang: language) : L10n.t("余额", "Balance", lang: language)
-        return snapshot.config.displayName + " " + label
+        return L10n.ringDisplayName(snapshot.config, lang: language) + " " + label
     }
 
     private var sourceLabel: String {
@@ -491,25 +491,7 @@ private struct LiquidTeardropDetailCard: View {
             if note == "agy usage" {
                 return L10n.t("来自 Antigravity 官方 CLI", "Antigravity official CLI", lang: language)
             }
-            if language == .en {
-                if note == "API · 余额" { return "API · Balance" }
-                if note == "API · 账户余额" { return "API · Account balance" }
-                if note == "API · 账户点数" { return "API · Account credits" }
-                if note == "API · Key 额度" { return "API · Key quota" }
-                if note == "API · 令牌额度" { return "API · Token quota" }
-                if note.hasPrefix("API · 令牌额度") {
-                    return "API · Token quota" + note.dropFirst("API · 令牌额度".count)
-                }
-                if note == "API · 自定义余额" { return "API · Custom balance" }
-                switch note {
-                case "来自 Codex 本地会话日志": return "Local Codex sessions"
-                case "来自 Claude Code 状态行同步": return "Claude Code status line"
-                case "来自本地额度同步文件": return "Local quota file"
-                case "来自 Gemini CLI 本地会话": return "Local Gemini CLI sessions"
-                default: break
-                }
-            }
-            return note
+            return L10n.sourceNote(note, lang: language)
         }
         if !snapshot.status.isHealthyConnection {
             return L10n.t("等待用量数据", "Waiting for usage", lang: language)
@@ -591,11 +573,11 @@ private struct LiquidTeardropDetailCard: View {
                 } else if snapshot.config.kind.supportsSessionMode && snapshot.config.sessionMode == .automatic {
                     disconnectedBox(message: L10n.t("近 7 天暂无本机会话用量。使用后会自动更新。", "No local usage in the last 7 days. Updates after a session.", lang: language))
                 } else {
-                    disconnectedBox(message: reason)
+                    disconnectedBox(message: L10n.statusMessage(reason, lang: language))
                 }
 
             case .error(let message):
-                disconnectedBox(message: message)
+                disconnectedBox(message: L10n.statusMessage(message, lang: language))
             }
 
             // 近 7 天每日 Token 消耗柱状图（支持中英文）

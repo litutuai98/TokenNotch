@@ -5,10 +5,10 @@ private func connectionMessage(_ result: QuotaSnapshot, _ language: AppLanguage)
     switch result.status {
     case .connected:
         let bal = result.apiBalance?.formattedBalance(language: language) ?? ""
-        let note = result.sourceNote ?? "API"
+        let note = L10n.sourceNote(result.sourceNote, lang: language)
         return L10n.t("连接成功", "Connected", lang: language) + " · \(note) \(bal)"
     case .error(let reason), .disconnected(let reason):
-        return reason
+        return L10n.statusMessage(reason, lang: language)
     case .loading:
         return "…"
     }
@@ -535,7 +535,7 @@ struct BalanceKeyControls: View {
             } catch {
                 guard !Task.isCancelled else { return }
                 statusIsSuccess = false
-                statusMessage = error.localizedDescription
+                statusMessage = L10n.statusMessage(error.localizedDescription, lang: lang)
             }
         }
     }
